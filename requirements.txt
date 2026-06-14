@@ -5,3 +5,4 @@ yfinance
 matplotlib
 plotly
 scipy
+ddgs>=8.0.0

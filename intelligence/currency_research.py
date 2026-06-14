@@ -1,5 +1,5 @@
-from dataclasses import dataclass
-from typing import Dict, Optional
+from dataclasses import dataclass, field
+from typing import Dict, List, Optional
 
 
 @dataclass
@@ -15,6 +15,14 @@ class CurrencyIntelligence:
     holiday_risk: str
 
     notes: str
+
+    # Phase 3 — web search results (populated by _augment_with_web_search)
+    web_regime: Optional[str] = None
+    web_capital_controls: Optional[str] = None
+    web_cb_intervention: Optional[str] = None
+    web_holiday_risk: Optional[str] = None
+    web_events: List[str] = field(default_factory=list)
+    search_errors: List[str] = field(default_factory=list)
 
 
 # -----------------------------
@@ -128,14 +136,129 @@ def _generate_notes(regime: str, liquidity: str) -> str:
 
 
 # -----------------------------
+# Web Search Augmentation (Phase 3)
+# -----------------------------
+
+def _try_extract_info(ci: CurrencyIntelligence, snippet: str) -> None:
+    """
+    Heuristically extract structured info from a web search snippet.
+
+    Uses keyword matching (deterministic, no LLM).
+    Only populates a field if it hasn't been populated yet (first match wins).
+    """
+    snippet_lower = snippet.lower()
+
+    # Regime detection
+    if ci.web_regime is None:
+        if any(kw in snippet_lower for kw in ["pegged", "peg", "fixed rate", "currency board"]):
+            ci.web_regime = snippet[:200]
+        elif any(kw in snippet_lower for kw in ["managed float", "managed floating", "dirty float", "crawling peg"]):
+            ci.web_regime = snippet[:200]
+
+    # Capital controls
+    if ci.web_capital_controls is None:
+        if any(kw in snippet_lower for kw in [
+            "capital control", "capital restriction", "non-deliverable",
+            "convertibility", "onshore", "offshore", "ndf", "capital outflow",
+            "foreign exchange control", "fx control",
+        ]):
+            ci.web_capital_controls = snippet[:200]
+
+    # Central bank intervention
+    if ci.web_cb_intervention is None:
+        if any(kw in snippet_lower for kw in [
+            "central bank", "intervention", "fixing", "rate defense",
+            "forex reserve", "swap line", "monetary policy", "interest rate decision",
+        ]):
+            ci.web_cb_intervention = snippet[:200]
+
+    # Holiday / market closure
+    if ci.web_holiday_risk is None:
+        if any(kw in snippet_lower for kw in [
+            "holiday", "market closed", "trading halt", "lunar new year",
+            "golden week", "diwali", "eid", "christmas", "new year",
+            "bank holiday", "market closure",
+        ]):
+            ci.web_holiday_risk = snippet[:200]
+
+
+def _augment_with_web_search(ci: CurrencyIntelligence) -> None:
+    """
+    Query web search for currency-specific information and populate
+    the web_* fields on the CurrencyIntelligence instance.
+
+    Best-effort: if all searches fail, the intelligence remains purely static.
+    """
+    try:
+        from intelligence.web_search import (
+            search_currency_info,
+            search_central_bank_actions,
+            search_market_events,
+        )
+    except ImportError:
+        ci.search_errors.append("web_search module not available")
+        return
+
+    errors: List[str] = []
+
+    # 1. General regime / capital controls / peg info
+    try:
+        results = search_currency_info(ci.base, ci.quote)
+        for r in results:
+            _try_extract_info(ci, r.snippet)
+    except Exception as e:
+        errors.append(f"Currency info search failed: {e}")
+
+    # 2. Central bank actions for base currency
+    try:
+        cb_snippets = search_central_bank_actions(ci.base)
+        if cb_snippets:
+            ci.web_cb_intervention = " | ".join(cb_snippets[:2])
+    except Exception as e:
+        errors.append(f"CB search ({ci.base}) failed: {e}")
+
+    # 3. Central bank actions for quote currency (skip if same as base)
+    if ci.base != ci.quote:
+        try:
+            cb_snippets = search_central_bank_actions(ci.quote)
+            if cb_snippets:
+                quote_cb = " | ".join(cb_snippets[:2])
+                if ci.web_cb_intervention:
+                    ci.web_cb_intervention += f" / Quote: {quote_cb}"
+                else:
+                    ci.web_cb_intervention = f"Quote: {quote_cb}"
+        except Exception as e:
+            errors.append(f"CB search ({ci.quote}) failed: {e}")
+
+    # 4. Market events
+    try:
+        events = search_market_events(f"{ci.base}/{ci.quote}")
+        ci.web_events = events[:3]
+    except Exception as e:
+        errors.append(f"Market events search failed: {e}")
+
+    ci.search_errors = errors
+
+
+# -----------------------------
 # Public API
 # -----------------------------
 
-def research_currency(base: str, quote: str) -> CurrencyIntelligence:
+def research_currency(base: str, quote: str, enable_web_search: bool = True) -> CurrencyIntelligence:
     """
     Deterministic currency intelligence generator for staleness investigation.
-    """
 
+    Parameters
+    ----------
+    base, quote : str
+        ISO currency codes.
+    enable_web_search : bool
+        If True, augment static KB with live web search results.
+
+    Returns
+    -------
+    CurrencyIntelligence
+    """
     pair = f"{base}/{quote}"
 
     regime = _detect_regime(pair, base, quote)
@@ -143,10 +266,9 @@ def research_currency(base: str, quote: str) -> CurrencyIntelligence:
     capital_controls = _capital_controls(base, quote)
     central_bank_intervention = _central_bank_intervention(base, quote)
     holiday_risk = _holiday_risk(base, quote)
-
     notes = _generate_notes(regime, liquidity)
 
-    return CurrencyIntelligence(
+    ci = CurrencyIntelligence(
         currency_pair=pair,
         base=base,
         quote=quote,
@@ -155,8 +277,13 @@ def research_currency(base: str, quote: str) -> CurrencyIntelligence:
         capital_controls=capital_controls,
         central_bank_intervention=central_bank_intervention,
         holiday_risk=holiday_risk,
-        notes=notes
+        notes=notes,
     )
+
+    if enable_web_search:
+        _augment_with_web_search(ci)
+
+    return ci
 
 
 # -----------------------------

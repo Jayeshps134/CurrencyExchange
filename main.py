@@ -184,12 +184,54 @@ def build_markdown(
     lines.append(f"| Notes | {intelligence.notes} |")
     lines.append(f"")
 
+    # Web Research (Phase 3)
+    lines.append(f"## Web Research")
+    lines.append(f"")
+
+    if intelligence.web_regime:
+        lines.append(f"**Regime (web):** {intelligence.web_regime}")
+        lines.append(f"")
+
+    if intelligence.web_capital_controls:
+        lines.append(f"**Capital Controls (web):** {intelligence.web_capital_controls}")
+        lines.append(f"")
+
+    if intelligence.web_cb_intervention:
+        lines.append(f"**Central Bank Intervention (web):** {intelligence.web_cb_intervention}")
+        lines.append(f"")
+
+    if intelligence.web_holiday_risk:
+        lines.append(f"**Holiday Risk (web):** {intelligence.web_holiday_risk}")
+        lines.append(f"")
+
+    if intelligence.web_events:
+        lines.append(f"**Recent Market Events:**")
+        for i, event in enumerate(intelligence.web_events, 1):
+            lines.append(f"{i}. {event}")
+        lines.append(f"")
+
+    if not any([
+        intelligence.web_regime,
+        intelligence.web_capital_controls,
+        intelligence.web_cb_intervention,
+        intelligence.web_holiday_risk,
+        intelligence.web_events
+    ]):
+        lines.append(f"No web research results available (searches may have failed or web search was disabled).")
+        lines.append(f"")
+
+    if intelligence.search_errors:
+        lines.append(f"**Search Diagnostics:**")
+        for err in intelligence.search_errors:
+            lines.append(f"- {err}")
+        lines.append(f"")
+
     # Verdict
     lines.append(f"## Verdict")
     lines.append(f"")
     lines.append(f"**{verdict['verdict']}** — Confidence: **{verdict['confidence']}**")
     lines.append(f"")
-    lines.append(f"Evidence Score: **{verdict['score']} / 10**")
+    lines.append(f"Evidence Score: **{verdict['score']}**")
     lines.append(f"")
     lines.append(f"### Reasoning")
     lines.append(f"")
@@ -214,7 +256,8 @@ def investigate(
         reported_staleness_days,
         reported_longest_days,
         reported_current_days,
-        cobdate):
+        cobdate,
+        enable_web_search=True):
 
     base, quote = pair.split("/")
 
@@ -273,7 +316,7 @@ def investigate(
     )
 
     # Currency intelligence
-    intelligence = research_currency(base, quote)
+    intelligence = research_currency(base, quote, enable_web_search=enable_web_search)
 
     # Verdict (use staleness deviation from comparison)
     verdict = evaluate_verdict(
@@ -313,9 +356,9 @@ def investigate(
 if __name__ == "__main__":
 
     investigate(
-        pair="USD/INR",
+        pair="USD/CNY",
         period_days=500,
-        reported_staleness_days=50,
+        reported_staleness_days=40,
         reported_longest_days=10,
         reported_current_days=0,
         cobdate="2026-06-14"

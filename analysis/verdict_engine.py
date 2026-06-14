@@ -56,6 +56,18 @@ def _compute_support_score(
        "high" in intelligence.holiday_risk.lower():
         score += 1
 
+    # ---- Web search corroboration (Phase 3) ----
+    # Conservative scoring — web results are supplementary, not authoritative
+
+    if intelligence.web_regime is not None:
+        score += 1  # web search found regime information
+
+    if intelligence.web_cb_intervention is not None:
+        score += 1  # web search found central bank intervention details
+
+    if intelligence.web_events:
+        score += 1  # web search found relevant market events
+
     return score
 
 
