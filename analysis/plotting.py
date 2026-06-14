@@ -6,7 +6,7 @@ def plot_combined(
         frank_df,
         yahoo_df,
         pair,
-        filename="single.png"
+        filename="images/single.png"
 ):
     """Overlay Frankfurter and Yahoo FX rate series on a single professional
     plot and save to PNG."""

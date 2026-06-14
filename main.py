@@ -68,7 +68,8 @@ def build_markdown(
         yahoo_metrics,
         comparison,
         intelligence,
-        verdict):
+        verdict,
+        chart_rel_path):
 
     lines = []
 
@@ -199,7 +200,7 @@ def build_markdown(
     lines.append(f"## Charts")
     lines.append(f"")
     lines.append(f"![Frankfurter vs Yahoo — {pair}]"
-                 f"(../yahoo_vs_frankfurter_single.png)")
+                 f"({chart_rel_path})")
     lines.append(f"")
     lines.append(f"*Overlay of Frankfurter and Yahoo FX rate series for {pair}.*")
     lines.append(f"")
@@ -253,12 +254,13 @@ def investigate(
     frank_metrics = calculate_staleness(frank_df)
     yahoo_metrics = calculate_staleness(yahoo_df)
 
-    # Charts
+    # Charts — name matches the report file
+    chart_filename = f"images/{base}_{quote}_{cobdate}.png"
     plot_combined(
         frank_df,
         yahoo_df,
         pair,
-        filename="yahoo_vs_frankfurter_single.png"
+        filename=chart_filename
     )
 
     # Comparison
@@ -280,6 +282,9 @@ def investigate(
         intelligence
     )
 
+    # Build relative path from reports/ to images/
+    chart_rel_path = f"../images/{base}_{quote}_{cobdate}.png"
+
     # Build and print markdown
     report = build_markdown(
         pair,
@@ -292,7 +297,8 @@ def investigate(
         yahoo_metrics,
         comparison,
         intelligence,
-        verdict
+        verdict,
+        chart_rel_path
     )
 
     print(report)
@@ -307,10 +313,10 @@ def investigate(
 if __name__ == "__main__":
 
     investigate(
-        pair="USD/EUR",
+        pair="USD/INR",
         period_days=500,
-        reported_staleness_days=2,
-        reported_longest_days=1,
+        reported_staleness_days=50,
+        reported_longest_days=10,
         reported_current_days=0,
         cobdate="2026-06-14"
     )
