@@ -5,13 +5,24 @@ def calculate_staleness(df):
 
     df = df.copy()
 
+    total_days = len(df)
+
+    if total_days == 0:
+        return {
+            "total_days": 0,
+            "stale_days": 0,
+            "staleness_pct": 0.0,
+            "longest_streak_days": 0,
+            "current_streak_days": 0,
+            "longest_streak_pct": 0.0,
+            "current_streak_pct": 0.0
+        }
+
     df["previous"] = df["rate"].shift(1)
 
     df["is_stale"] = (
         df["rate"] == df["previous"]
     )
-
-    total_days = len(df)
 
     stale_days = df["is_stale"].sum()
 

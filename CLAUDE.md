@@ -118,6 +118,7 @@ data_sources/
 
 analysis/
     staleness.py
+    tailness.py
     comparison.py
     plotting.py
     verdict_engine.py
@@ -551,7 +552,7 @@ without requiring an LLM.
 
 ---
 
-## Phase 3
+## Phase 3 [Completed]
 
 Integrate internet search.
 
@@ -565,7 +566,7 @@ Research:
 
 ---
 
-## Phase 4
+## Phase 4 [Completed]
 
 LLM-Assisted Investigation
 
@@ -579,6 +580,99 @@ Claude should:
 The LLM should never calculate metrics.
 
 The LLM should only interpret results.
+
+---
+
+## Phase 5 [Completed]
+
+Capture Tail Exception
+
+Objective
+
+Detect whether a staleness exception at COB date is genuine or non-genuine by analyzing whether the price movement (shock) at COB is statistically unusual compared to historical behavior.
+
+Definition — COB Shock
+
+For each day:
+
+```python
+shock[t] = abs(rate[t] - rate[t-1])
+```
+
+This represents the daily FX movement magnitude.
+
+Tail Exception Rule
+
+A tail exception is triggered when:
+
+```python
+COB_shock < P1  OR  COB_shock > P99
+```
+
+Where:
+
+* P1 = 1st percentile of historical shocks over the analysis window
+* P99 = 99th percentile of historical shocks over the analysis window
+* COB_shock = shock on COB date
+
+### Tailness Calculation Module
+
+File:
+
+```text
+analysis/tailness.py
+```
+
+Function:
+
+```python
+calculate_tailness(df, cobdate)
+```
+
+Input: DataFrame with ``date`` and ``rate`` columns, COB date string.
+
+Output:
+
+```python
+{
+    total_shock_days,         # number of daily shocks computed
+    mean_shock,               # mean absolute daily shock
+    median_shock,             # median absolute daily shock
+    std_shock,                # standard deviation of shocks
+    min_shock, max_shock,     # min / max shock values
+    p1_threshold,             # 1st percentile shock value
+    p99_threshold,            # 99th percentile shock value
+    cob_shock,                # shock on COB date
+    cob_percentile,           # percentile rank of COB shock
+    is_tail_event,            # True if COB_shock < P1 or > P99
+    tail_type,                # “below_p1”, “above_p99”, or “none”
+    cob_zscore,               # (cob_shock - mean) / std
+    cob_date_found,           # whether cobdate exists in data
+}
+```
+
+No user-reported tail metrics. All values are computed from source data.
+
+### Tail Exception Chart
+
+File:
+
+```text
+analysis/plotting.py -> plot_tail_analysis()
+```
+
+Generates a 2-panel shock distribution histogram with P1/P99 thresholds and COB shock marker. Always plotted regardless of whether a tail event is detected.
+
+### LLM Tail Prompts
+
+Files:
+
+```text
+prompts/llm_prompts.py -> TAIL_SYSTEM_PROMPT, build_tail_investigation_prompt()
+analysis/llm_investigator.py -> tail_llm_investigate()
+```
+
+Separate system prompt and prompt builder for tail exception LLM review. Tail commentary is supplementary — same graceful degradation pattern as staleness LLM.
 
 ---
 
