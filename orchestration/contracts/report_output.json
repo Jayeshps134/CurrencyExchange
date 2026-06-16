@@ -1,0 +1,48 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ReportOutput",
+  "type": "object",
+  "description": "Final investigation report output — the markdown file path, its full content, and artifact references.",
+  "properties": {
+    "report_path": {
+      "type": "string",
+      "description": "Path to the saved markdown report file"
+    },
+    "report_markdown": {
+      "type": "string",
+      "description": "Full markdown content of the generated report"
+    },
+    "chart_path": {
+      "type": "string",
+      "description": "Path to the time series chart PNG"
+    },
+    "tail_chart_path": {
+      "type": ["string", "null"],
+      "description": "Path to the tail distribution chart PNG (null if chart generation was skipped or failed)"
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 timestamp of report generation"
+    },
+    "pair": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}/[A-Z]{3}$",
+      "description": "Currency pair investigated"
+    },
+    "exception_type": {
+      "type": "string",
+      "enum": ["stale", "tail"],
+      "description": "Type of exception investigated"
+    },
+    "cobdate": {
+      "type": "string",
+      "format": "date",
+      "description": "Close-of-business date of the investigation"
+    }
+  },
+  "required": [
+    "report_path", "report_markdown", "chart_path",
+    "generated_at", "pair", "exception_type", "cobdate"
+  ]
+}

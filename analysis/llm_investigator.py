@@ -576,6 +576,7 @@ def tail_llm_investigate(
     provider: str = DEFAULT_PROVIDER,
     api_key: Optional[str] = None,
     model: Optional[str] = None,
+    tail_comparison: Optional[Dict[str, Any]] = None,
 ) -> Optional[Dict[str, Any]]:
     """Run an LLM-assisted investigation on tail exception data.
 
@@ -633,6 +634,7 @@ def tail_llm_investigate(
         frank_report, yahoo_report,
         frank_tail_metrics, yahoo_tail_metrics,
         intelligence, staleness_verdict,
+        tail_comparison=tail_comparison,
     )
 
     # Encode chart for vision input (only if provider supports it)

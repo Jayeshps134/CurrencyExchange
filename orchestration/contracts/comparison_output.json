@@ -1,0 +1,132 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ComparisonResults",
+  "type": "object",
+  "description": "Comparison between user-reported metrics and source-computed metrics. Uses oneOf to accommodate both staleness and tail comparison shapes, discriminated by the 'comparison_type' field.",
+  "oneOf": [
+    { "$ref": "#/definitions/staleness_comparison" },
+    { "$ref": "#/definitions/tail_comparison" }
+  ],
+  "definitions": {
+    "staleness_comparison": {
+      "type": "object",
+      "description": "Result from analysis/comparison.compare_metrics(). Compares reported staleness days, longest streak, and current streak against both sources.",
+      "properties": {
+        "comparison_type": {
+          "type": "string",
+          "const": "staleness",
+          "description": "Discriminator: identifies this as a staleness comparison"
+        },
+        "reported": {
+          "type": "object",
+          "description": "User-reported staleness metrics",
+          "properties": {
+            "stale_days": { "type": "integer", "minimum": 0 },
+            "longest_days": { "type": "integer", "minimum": 0 },
+            "current_days": { "type": "integer", "minimum": 0 }
+          },
+          "required": ["stale_days", "longest_days", "current_days"]
+        },
+        "frankfurter": {
+          "type": "object",
+          "description": "Frankfurter-computed staleness metrics",
+          "properties": {
+            "total_days": { "type": "integer", "minimum": 0 },
+            "stale_days": { "type": "integer", "minimum": 0 },
+            "longest_days": { "type": "integer", "minimum": 0 },
+            "current_days": { "type": "integer", "minimum": 0 }
+          },
+          "required": ["total_days", "stale_days", "longest_days", "current_days"]
+        },
+        "yahoo": {
+          "type": "object",
+          "description": "Yahoo-computed staleness metrics",
+          "properties": {
+            "total_days": { "type": "integer", "minimum": 0 },
+            "stale_days": { "type": "integer", "minimum": 0 },
+            "longest_days": { "type": "integer", "minimum": 0 },
+            "current_days": { "type": "integer", "minimum": 0 }
+          },
+          "required": ["total_days", "stale_days", "longest_days", "current_days"]
+        },
+        "deviations": {
+          "type": "object",
+          "description": "Absolute deviations between reported and source-computed metrics",
+          "properties": {
+            "staleness_diff_frankfurter_days": { "type": "number", "minimum": 0 },
+            "staleness_diff_yahoo_days": { "type": "number", "minimum": 0 },
+            "longest_diff_frankfurter_days": { "type": "number", "minimum": 0 },
+            "longest_diff_yahoo_days": { "type": "number", "minimum": 0 },
+            "current_diff_frankfurter_days": { "type": "number", "minimum": 0 },
+            "current_diff_yahoo_days": { "type": "number", "minimum": 0 }
+          },
+          "required": [
+            "staleness_diff_frankfurter_days", "staleness_diff_yahoo_days",
+            "longest_diff_frankfurter_days", "longest_diff_yahoo_days",
+            "current_diff_frankfurter_days", "current_diff_yahoo_days"
+          ]
+        }
+      },
+      "required": ["comparison_type", "reported", "frankfurter", "yahoo", "deviations"]
+    },
+    "tail_comparison": {
+      "type": "object",
+      "description": "Result from analysis/tailness.compare_tail_metrics(). Compares reported tail parameters (daily move, upper/lower percercentile thresholds) against source-computed values.",
+      "properties": {
+        "comparison_type": {
+          "type": "string",
+          "const": "tail",
+          "description": "Discriminator: identifies this as a tail comparison"
+        },
+        "reported": {
+          "type": "object",
+          "description": "User-reported tail parameters",
+          "properties": {
+            "daily_move": { "type": "number", "minimum": 0 },
+            "upper_tail": { "type": "number", "minimum": 0 },
+            "lower_tail": { "type": "number", "minimum": 0 }
+          },
+          "required": ["daily_move", "upper_tail", "lower_tail"]
+        },
+        "frankfurter": {
+          "type": "object",
+          "description": "Frankfurter-computed tail metrics used for comparison",
+          "properties": {
+            "cob_shock": { "type": "number", "minimum": 0 },
+            "p99_threshold": { "type": "number", "minimum": 0 },
+            "p1_threshold": { "type": "number", "minimum": 0 }
+          },
+          "required": ["cob_shock", "p99_threshold", "p1_threshold"]
+        },
+        "yahoo": {
+          "type": "object",
+          "description": "Yahoo-computed tail metrics used for comparison",
+          "properties": {
+            "cob_shock": { "type": "number", "minimum": 0 },
+            "p99_threshold": { "type": "number", "minimum": 0 },
+            "p1_threshold": { "type": "number", "minimum": 0 }
+          },
+          "required": ["cob_shock", "p99_threshold", "p1_threshold"]
+        },
+        "deviations": {
+          "type": "object",
+          "description": "Absolute deviations between reported and source-computed tail parameters",
+          "properties": {
+            "daily_move_diff_frankfurter": { "type": "number", "minimum": 0 },
+            "daily_move_diff_yahoo": { "type": "number", "minimum": 0 },
+            "upper_tail_diff_frankfurter": { "type": "number", "minimum": 0 },
+            "upper_tail_diff_yahoo": { "type": "number", "minimum": 0 },
+            "lower_tail_diff_frankfurter": { "type": "number", "minimum": 0 },
+            "lower_tail_diff_yahoo": { "type": "number", "minimum": 0 }
+          },
+          "required": [
+            "daily_move_diff_frankfurter", "daily_move_diff_yahoo",
+            "upper_tail_diff_frankfurter", "upper_tail_diff_yahoo",
+            "lower_tail_diff_frankfurter", "lower_tail_diff_yahoo"
+          ]
+        }
+      },
+      "required": ["comparison_type", "reported", "frankfurter", "yahoo", "deviations"]
+    }
+  }
+}

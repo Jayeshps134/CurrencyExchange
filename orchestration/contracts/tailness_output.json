@@ -1,0 +1,96 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "TailnessMetrics",
+  "type": "object",
+  "description": "Tail exception metrics per data source, computed by analysis/tailness.calculate_tailness(). Measures whether the COB day's price shock (abs(rate[t] - rate[t-1])) is a statistical outlier relative to the historical distribution.",
+  "properties": {
+    "frankfurter": {
+      "$ref": "#/definitions/single_source_tailness",
+      "description": "Tail metrics computed from Frankfurter data"
+    },
+    "yahoo": {
+      "$ref": "#/definitions/single_source_tailness",
+      "description": "Tail metrics computed from Yahoo data"
+    }
+  },
+  "required": ["frankfurter", "yahoo"],
+  "definitions": {
+    "single_source_tailness": {
+      "type": "object",
+      "properties": {
+        "total_shock_days": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Number of daily shocks computed (data points minus one)"
+        },
+        "mean_shock": {
+          "type": "number",
+          "description": "Mean absolute daily shock across all data points"
+        },
+        "median_shock": {
+          "type": "number",
+          "description": "Median absolute daily shock"
+        },
+        "std_shock": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Standard deviation of absolute shocks"
+        },
+        "min_shock": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Minimum absolute shock observed"
+        },
+        "max_shock": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Maximum absolute shock observed"
+        },
+        "p1_threshold": {
+          "type": "number",
+          "minimum": 0,
+          "description": "1st percentile shock value — shocks below this are considered lower-tail events"
+        },
+        "p99_threshold": {
+          "type": "number",
+          "minimum": 0,
+          "description": "99th percentile shock value — shocks above this are considered upper-tail events"
+        },
+        "cob_shock": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Absolute shock magnitude on the COB date"
+        },
+        "cob_percentile": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Percentile rank of the COB shock within the historical distribution"
+        },
+        "is_tail_event": {
+          "type": "boolean",
+          "description": "True if cob_shock < p1_threshold or cob_shock > p99_threshold"
+        },
+        "tail_type": {
+          "type": "string",
+          "enum": ["below_p1", "above_p99", "none"],
+          "description": "Classification of the tail event type"
+        },
+        "cob_zscore": {
+          "type": "number",
+          "description": "Z-score of the COB shock: (cob_shock - mean_shock) / std_shock"
+        },
+        "cob_date_found": {
+          "type": "boolean",
+          "description": "Whether the COB date exists in the data series"
+        }
+      },
+      "required": [
+        "total_shock_days", "mean_shock", "median_shock", "std_shock",
+        "min_shock", "max_shock", "p1_threshold", "p99_threshold",
+        "cob_shock", "cob_percentile", "is_tail_event", "tail_type",
+        "cob_zscore", "cob_date_found"
+      ]
+    }
+  }
+}

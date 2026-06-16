@@ -1,0 +1,39 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "VerdictOutput",
+  "type": "object",
+  "description": "Deterministic verdict produced by the verdict engine. Shared shape for both staleness verdicts (analysis/verdict_engine.evaluate_verdict()) and tail verdicts (analysis/tailness.evaluate_tail_verdict()).",
+  "properties": {
+    "verdict": {
+      "type": "string",
+      "enum": [
+        "GENUINE",
+        "LIKELY GENUINE",
+        "INCONCLUSIVE",
+        "LIKELY NON-GENUINE",
+        "NON-GENUINE"
+      ],
+      "description": "Five-tier verdict classification indicating whether the reported exception appears justified"
+    },
+    "confidence": {
+      "type": "string",
+      "enum": ["HIGH", "MEDIUM", "LOW"],
+      "description": "Confidence level based on evidence strength and source agreement"
+    },
+    "score": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Raw evidence support score (higher = stronger support for GENUINE). Max 8 for stale, max 8 for tail."
+    },
+    "reason": {
+      "type": "string",
+      "description": "Human-readable explanation of the verdict, describing what evidence drove the decision"
+    },
+    "verdict_type": {
+      "type": "string",
+      "enum": ["staleness", "tail"],
+      "description": "Which investigation type produced this verdict"
+    }
+  },
+  "required": ["verdict", "confidence", "score", "reason", "verdict_type"]
+}

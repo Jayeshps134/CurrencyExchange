@@ -248,6 +248,7 @@ def build_tail_investigation_prompt(
     yahoo_tail_metrics,
     intelligence,
     staleness_verdict,
+    tail_comparison=None,
 ):
     """Build the user prompt for tail exception LLM review.
 
@@ -357,7 +358,43 @@ def build_tail_investigation_prompt(
     )
     lines.append("")
 
-    # Currency Intelligence
+    # Reported Tail Parameters + Comparison (Phase 5)
+    if tail_comparison is not None:
+        lines.append("## Reported Tail Parameters")
+        lines.append("")
+        r = tail_comparison["reported"]
+        lines.append(f"- **Daily Move (COB shock):** {r['daily_move']:.6f}")
+        lines.append(f"- **Upper Tail (P99 threshold):** {r['upper_tail']:.6f}")
+        lines.append(f"- **Lower Tail (P1 threshold):** {r['lower_tail']:.6f}")
+        lines.append("")
+
+        lines.append("## Tail Comparison — Reported vs Sources")
+        lines.append("")
+        lines.append("| Metric | Reported | Frankfurter | Yahoo |")
+        lines.append("|--------|---------:|------------:|------:|")
+        fk = tail_comparison["frankfurter"]
+        yh = tail_comparison["yahoo"]
+        lines.append(
+            f"| Daily Move | {r['daily_move']:.6f} | "
+            f"{fk['cob_shock']:.6f} | {yh['cob_shock']:.6f} |"
+        )
+        lines.append(
+            f"| Upper Tail (P99) | {r['upper_tail']:.6f} | "
+            f"{fk['p99_threshold']:.6f} | {yh['p99_threshold']:.6f} |"
+        )
+        lines.append(
+            f"| Lower Tail (P1) | {r['lower_tail']:.6f} | "
+            f"{fk['p1_threshold']:.6f} | {yh['p1_threshold']:.6f} |"
+        )
+        lines.append("")
+
+        d = tail_comparison["deviations"]
+        lines.append("## Tail Deviations (Absolute Difference)")
+        lines.append("")
+        lines.append(f"- **Daily Move:** Frankfurter {d['daily_move_diff_frankfurter']:.6f} | Yahoo {d['daily_move_diff_yahoo']:.6f}")
+        lines.append(f"- **Upper Tail:** Frankfurter {d['upper_tail_diff_frankfurter']:.6f} | Yahoo {d['upper_tail_diff_yahoo']:.6f}")
+        lines.append(f"- **Lower Tail:** Frankfurter {d['lower_tail_diff_frankfurter']:.6f} | Yahoo {d['lower_tail_diff_yahoo']:.6f}")
+        lines.append("")
     lines.append("## Currency Intelligence")
     lines.append("")
     lines.append(f"- **Regime:** {intelligence.regime}")
@@ -397,14 +434,20 @@ def build_tail_investigation_prompt(
         lines.append("No web research results available.")
     lines.append("")
 
-    # Staleness Verdict (for context)
-    lines.append("## Staleness Investigation Verdict (for context)")
-    lines.append("")
-    lines.append(f"- **Verdict:** {staleness_verdict['verdict']}")
-    lines.append(f"- **Confidence:** {staleness_verdict['confidence']}")
-    lines.append(f"- **Evidence Score:** {staleness_verdict['score']}")
-    lines.append(f"- **Reasoning:** {staleness_verdict['reason']}")
-    lines.append("")
+    # Staleness Verdict (for context — may be N/A in tail-only mode)
+    if staleness_verdict and not str(staleness_verdict.get("verdict", "")).startswith("N/A"):
+        lines.append("## Staleness Investigation Verdict (for context)")
+        lines.append("")
+        lines.append(f"- **Verdict:** {staleness_verdict['verdict']}")
+        lines.append(f"- **Confidence:** {staleness_verdict['confidence']}")
+        lines.append(f"- **Evidence Score:** {staleness_verdict['score']}")
+        lines.append(f"- **Reasoning:** {staleness_verdict['reason']}")
+        lines.append("")
+    else:
+        lines.append("## Staleness Investigation Verdict")
+        lines.append("")
+        lines.append("Staleness investigation was not run. This is a standalone tail exception analysis.")
+        lines.append("")
 
     # Instructions
     lines.append("## Instructions")

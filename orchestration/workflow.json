@@ -1,0 +1,600 @@
+{
+  "workflow": {
+    "name": "fx_spot_investigation",
+    "version": "1.0.0",
+    "description": "FX Spot Staleness/Tail Exception Investigation DAG — declarative workflow graph consumable by any agent framework or custom executor."
+  },
+  "phases": [
+    {
+      "id": "phase_0_input",
+      "name": "Input Validation",
+      "description": "Validate user-provided inputs. All investigation types require pair, period_days, cobdate, and exception_type. Stale investigations additionally require reported_staleness_days, reported_longest_days, reported_current_days. Tail investigations additionally require reported_daily_move, reported_upper_tail, reported_lower_tail.",
+      "nodes": ["validate_inputs"]
+    },
+    {
+      "id": "phase_1_data",
+      "name": "Data Acquisition",
+      "description": "Fetch historical FX data from external sources. Frankfurter and Yahoo fetches run in parallel. Source coverage is computed after both complete.",
+      "nodes": ["fetch_frankfurter", "fetch_yahoo", "source_coverage"]
+    },
+    {
+      "id": "phase_2_analysis",
+      "name": "Core Analysis",
+      "description": "Compute staleness metrics, tailness metrics, and generate charts. All three nodes run in parallel as they have no data dependency on each other.",
+      "nodes": ["compute_staleness", "compute_tailness", "generate_charts"]
+    },
+    {
+      "id": "phase_3_decision",
+      "name": "Comparison, Intelligence & Verdict",
+      "description": "Compare reported metrics against source-computed metrics, research currency intelligence, and produce a deterministic verdict. Comparison nodes are conditional on exception_type. Currency research runs in parallel with Phase 2 analysis.",
+      "nodes": [
+        "compare_metrics",
+        "compare_tail_metrics",
+        "research_currency",
+        "evaluate_stale_verdict",
+        "evaluate_tail_verdict"
+      ]
+    },
+    {
+      "id": "phase_4_llm",
+      "name": "LLM Commentary",
+      "description": "Optional LLM-assisted review. Only runs when enable_llm is true. Conditional on exception_type — stale investigations use llm_stale_commentary, tail investigations use llm_tail_commentary.",
+      "nodes": ["llm_stale_commentary", "llm_tail_commentary"]
+    },
+    {
+      "id": "phase_5_report",
+      "name": "Report Generation",
+      "description": "Assemble all data into a comprehensive markdown report and save to the reports/ directory.",
+      "nodes": ["build_report"]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "validate_inputs",
+      "description": "Validate required user inputs based on exception_type. Aborts investigation if mandatory fields are missing or invalid.",
+      "inputs": [
+        {
+          "name": "raw_inputs",
+          "type": "user_provided",
+          "schema": "orchestration/contracts/input_schema.json"
+        }
+      ],
+      "outputs": {
+        "schema": "orchestration/contracts/input_schema.json",
+        "description": "Validated input object matching the input schema. All null fields are resolved to defaults."
+      },
+      "function": {
+        "module": "main",
+        "callable": "investigate",
+        "method": "inline_validation"
+      },
+      "error_strategy": "fail",
+      "parallel": false,
+      "condition": null,
+      "dependencies": []
+    },
+    {
+      "id": "fetch_frankfurter",
+      "description": "Fetch FX history from the Frankfurter API (primary source). Returns rates for the requested currency pair and date range.",
+      "inputs": [
+        {
+          "name": "validated_input",
+          "source_node": "validate_inputs"
+        }
+      ],
+      "outputs": {
+        "schema": "orchestration/contracts/frankfurter_output.json",
+        "description": "DataFrame-shaped rows with date/rate columns plus coverage metadata."
+      },
+      "function": {
+        "module": "data_sources.frankfurter",
+        "callable": "get_fx_history"
+      },
+      "error_strategy": "fallback",
+      "parallel": true,
+      "condition": null,
+      "dependencies": ["validate_inputs"]
+    },
+    {
+      "id": "fetch_yahoo",
+      "description": "Fetch FX history from Yahoo Finance via yfinance (secondary validation source).",
+      "inputs": [
+        {
+          "name": "validated_input",
+          "source_node": "validate_inputs"
+        }
+      ],
+      "outputs": {
+        "schema": "orchestration/contracts/yahoo_output.json",
+        "description": "DataFrame-shaped rows with date/rate columns plus coverage metadata."
+      },
+      "function": {
+        "module": "data_sources.yahoo",
+        "callable": "get_fx_history"
+      },
+      "error_strategy": "fallback",
+      "parallel": true,
+      "condition": null,
+      "dependencies": ["validate_inputs"]
+    },
+    {
+      "id": "source_coverage",
+      "description": "Compute data coverage report for each source: expected vs actual days, missing records, data range.",
+      "inputs": [
+        {
+          "name": "frankfurter_data",
+          "source_node": "fetch_frankfurter",
+          "schema": "orchestration/contracts/frankfurter_output.json"
+        },
+        {
+          "name": "yahoo_data",
+          "source_node": "fetch_yahoo",
+          "schema": "orchestration/contracts/yahoo_output.json"
+        },
+        {
+          "name": "validated_input",
+          "source_node": "validate_inputs"
+        }
+      ],
+      "outputs": {
+        "type": "object",
+        "properties": {
+          "frankfurter_coverage": { "$ref": "orchestration/contracts/frankfurter_output.json#/properties/coverage" },
+          "yahoo_coverage": { "$ref": "orchestration/contracts/yahoo_output.json#/properties/coverage" }
+        },
+        "description": "Coverage reports for both sources."
+      },
+      "function": {
+        "module": "main",
+        "callable": "source_report"
+      },
+      "error_strategy": "skip",
+      "parallel": false,
+      "condition": null,
+      "dependencies": ["fetch_frankfurter", "fetch_yahoo"]
+    },
+    {
+      "id": "compute_staleness",
+      "description": "Compute staleness metrics for both data sources. A data point is stale when rate[t] == rate[t-1]. Always runs regardless of exception_type.",
+      "inputs": [
+        {
+          "name": "frankfurter_data",
+          "source_node": "fetch_frankfurter"
+        },
+        {
+          "name": "yahoo_data",
+          "source_node": "fetch_yahoo"
+        }
+      ],
+      "outputs": {
+        "schema": "orchestration/contracts/staleness_output.json",
+        "description": "Per-source staleness metrics including total days, stale days, streaks, and percentages."
+      },
+      "function": {
+        "module": "analysis.staleness",
+        "callable": "calculate_staleness"
+      },
+      "error_strategy": "fallback",
+      "parallel": false,
+      "condition": null,
+      "dependencies": ["fetch_frankfurter", "fetch_yahoo"]
+    },
+    {
+      "id": "compute_tailness",
+      "description": "Compute tail exception metrics for both data sources. Measures daily shock distribution and classifies COB day. Always runs regardless of exception_type.",
+      "inputs": [
+        {
+          "name": "frankfurter_data",
+          "source_node": "fetch_frankfurter"
+        },
+        {
+          "name": "yahoo_data",
+          "source_node": "fetch_yahoo"
+        },
+        {
+          "name": "validated_input",
+          "source_node": "validate_inputs"
+        }
+      ],
+      "outputs": {
+        "schema": "orchestration/contracts/tailness_output.json",
+        "description": "Per-source tail metrics including shock statistics, percentiles, COB classification."
+      },
+      "function": {
+        "module": "analysis.tailness",
+        "callable": "calculate_tailness"
+      },
+      "error_strategy": "fallback",
+      "parallel": false,
+      "condition": null,
+      "dependencies": ["fetch_frankfurter", "fetch_yahoo"]
+    },
+    {
+      "id": "generate_charts",
+      "description": "Generate time series overlay chart and tail distribution histogram. Both charts are always generated when data is available. May run in parallel with compute_staleness/compute_tailness.",
+      "inputs": [
+        {
+          "name": "frankfurter_data",
+          "source_node": "fetch_frankfurter"
+        },
+        {
+          "name": "yahoo_data",
+          "source_node": "fetch_yahoo"
+        },
+        {
+          "name": "validated_input",
+          "source_node": "validate_inputs"
+        }
+      ],
+      "outputs": {
+        "type": "object",
+        "properties": {
+          "chart_path": {
+            "type": "string",
+            "description": "Path to time series chart PNG"
+          },
+          "tail_chart_path": {
+            "type": ["string", "null"],
+            "description": "Path to tail distribution chart PNG (null if generation was skipped)"
+          }
+        },
+        "required": ["chart_path"],
+        "description": "File paths to generated chart images."
+      },
+      "function": {
+        "module": "analysis.plotting",
+        "callable": ["plot_combined", "plot_tail_analysis"]
+      },
+      "error_strategy": "skip",
+      "parallel": true,
+      "condition": null,
+      "dependencies": ["fetch_frankfurter", "fetch_yahoo"]
+    },
+    {
+      "id": "compare_metrics",
+      "description": "Compare user-reported staleness metrics against Frankfurter and Yahoo computed metrics. Computes absolute deviations for all three metrics (stale days, longest streak, current streak).",
+      "inputs": [
+        {
+          "name": "validated_input",
+          "source_node": "validate_inputs"
+        },
+        {
+          "name": "staleness_metrics",
+          "source_node": "compute_staleness",
+          "schema": "orchestration/contracts/staleness_output.json"
+        }
+      ],
+      "outputs": {
+        "schema": "orchestration/contracts/comparison_output.json",
+        "description": "Comparison results with reported metrics, source metrics, and deviation values (staleness variant)."
+      },
+      "function": {
+        "module": "analysis.comparison",
+        "callable": "compare_metrics"
+      },
+      "error_strategy": "skip",
+      "parallel": false,
+      "condition": {
+        "exception_type": "stale"
+      },
+      "dependencies": ["compute_staleness"]
+    },
+    {
+      "id": "compare_tail_metrics",
+      "description": "Compare user-reported tail parameters against Frankfurter and Yahoo computed tail metrics. Compares daily move, upper tail threshold, and lower tail threshold.",
+      "inputs": [
+        {
+          "name": "validated_input",
+          "source_node": "validate_inputs"
+        },
+        {
+          "name": "tailness_metrics",
+          "source_node": "compute_tailness",
+          "schema": "orchestration/contracts/tailness_output.json"
+        }
+      ],
+      "outputs": {
+        "schema": "orchestration/contracts/comparison_output.json",
+        "description": "Comparison results with reported parameters, source metrics, and deviation values (tail variant)."
+      },
+      "function": {
+        "module": "analysis.tailness",
+        "callable": "compare_tail_metrics"
+      },
+      "error_strategy": "skip",
+      "parallel": false,
+      "condition": {
+        "exception_type": "tail"
+      },
+      "dependencies": ["compute_tailness"]
+    },
+    {
+      "id": "research_currency",
+      "description": "Research currency intelligence using a static knowledge base combined with optional web search augmentation. Investigates regime, capital controls, central bank intervention, liquidity, holiday risk, and recent market events.",
+      "inputs": [
+        {
+          "name": "validated_input",
+          "source_node": "validate_inputs"
+        }
+      ],
+      "outputs": {
+        "schema": "orchestration/contracts/currency_intelligence_output.json",
+        "description": "Currency intelligence including static KB and optional web-sourced fields."
+      },
+      "function": {
+        "module": "intelligence.currency_research",
+        "callable": "research_currency"
+      },
+      "error_strategy": "fallback",
+      "parallel": true,
+      "condition": null,
+      "dependencies": ["validate_inputs"]
+    },
+    {
+      "id": "evaluate_stale_verdict",
+      "description": "Evaluate deterministic staleness verdict using source deviation information and currency intelligence. Produces a 5-tier verdict with confidence score.",
+      "inputs": [
+        {
+          "name": "comparison",
+          "source_node": "compare_metrics",
+          "schema": "orchestration/contracts/comparison_output.json"
+        },
+        {
+          "name": "intelligence",
+          "source_node": "research_currency",
+          "schema": "orchestration/contracts/currency_intelligence_output.json"
+        }
+      ],
+      "outputs": {
+        "schema": "orchestration/contracts/verdict_output.json",
+        "description": "Staleness investigation verdict with classification, confidence, score, and reasoning."
+      },
+      "function": {
+        "module": "analysis.verdict_engine",
+        "callable": "evaluate_verdict"
+      },
+      "error_strategy": "fallback",
+      "parallel": false,
+      "condition": {
+        "exception_type": "stale"
+      },
+      "dependencies": ["compare_metrics", "research_currency"]
+    },
+    {
+      "id": "evaluate_tail_verdict",
+      "description": "Evaluate deterministic tail exception verdict using tail comparison results.",
+      "inputs": [
+        {
+          "name": "tail_comparison",
+          "source_node": "compare_tail_metrics",
+          "schema": "orchestration/contracts/comparison_output.json"
+        }
+      ],
+      "outputs": {
+        "schema": "orchestration/contracts/verdict_output.json",
+        "description": "Tail exception verdict with classification, confidence, score, and reasoning."
+      },
+      "function": {
+        "module": "analysis.tailness",
+        "callable": "evaluate_tail_verdict"
+      },
+      "error_strategy": "fallback",
+      "parallel": false,
+      "condition": {
+        "exception_type": "tail"
+      },
+      "dependencies": ["compare_tail_metrics"]
+    },
+    {
+      "id": "llm_stale_commentary",
+      "description": "Generate optional LLM-assisted staleness investigation commentary. The LLM reviews metrics, charts, and currency intelligence to produce interpretive commentary. Never overrides the deterministic verdict.",
+      "inputs": [
+        {
+          "name": "validated_input",
+          "source_node": "validate_inputs"
+        },
+        {
+          "name": "source_coverage",
+          "source_node": "source_coverage"
+        },
+        {
+          "name": "staleness_metrics",
+          "source_node": "compute_staleness"
+        },
+        {
+          "name": "comparison",
+          "source_node": "compare_metrics"
+        },
+        {
+          "name": "intelligence",
+          "source_node": "research_currency"
+        },
+        {
+          "name": "verdict",
+          "source_node": "evaluate_stale_verdict"
+        },
+        {
+          "name": "charts",
+          "source_node": "generate_charts"
+        }
+      ],
+      "outputs": {
+        "type": "object",
+        "description": "LLM-generated commentary dict, or null if LLM is disabled or fails."
+      },
+      "function": {
+        "module": "analysis.llm_investigator",
+        "callable": "llm_investigate"
+      },
+      "error_strategy": "skip",
+      "parallel": false,
+      "condition": {
+        "exception_type": "stale",
+        "enable_llm": true
+      },
+      "dependencies": [
+        "evaluate_stale_verdict",
+        "research_currency",
+        "generate_charts",
+        "source_coverage"
+      ]
+    },
+    {
+      "id": "llm_tail_commentary",
+      "description": "Generate optional LLM-assisted tail exception commentary. Reviews shock distribution, percentile analysis, and source agreement to produce interpretive commentary. Never overrides the deterministic verdict.",
+      "inputs": [
+        {
+          "name": "validated_input",
+          "source_node": "validate_inputs"
+        },
+        {
+          "name": "source_coverage",
+          "source_node": "source_coverage"
+        },
+        {
+          "name": "tailness_metrics",
+          "source_node": "compute_tailness"
+        },
+        {
+          "name": "intelligence",
+          "source_node": "research_currency"
+        },
+        {
+          "name": "tail_comparison",
+          "source_node": "compare_tail_metrics"
+        },
+        {
+          "name": "verdict",
+          "source_node": "evaluate_tail_verdict"
+        },
+        {
+          "name": "charts",
+          "source_node": "generate_charts"
+        }
+      ],
+      "outputs": {
+        "type": "object",
+        "description": "LLM-generated tail commentary dict, or null if LLM is disabled or fails."
+      },
+      "function": {
+        "module": "analysis.llm_investigator",
+        "callable": "tail_llm_investigate"
+      },
+      "error_strategy": "skip",
+      "parallel": false,
+      "condition": {
+        "exception_type": "tail",
+        "enable_llm": true
+      },
+      "dependencies": [
+        "evaluate_tail_verdict",
+        "research_currency",
+        "generate_charts",
+        "source_coverage"
+      ]
+    },
+    {
+      "id": "build_report",
+      "description": "Assemble all investigation data into a structured markdown report. Includes data coverage, metrics, comparison, intelligence, verdict, LLM commentary, and chart references. Writes to reports/ directory.",
+      "inputs": [
+        {
+          "name": "validated_input",
+          "source_node": "validate_inputs"
+        },
+        {
+          "name": "source_coverage",
+          "source_node": "source_coverage"
+        },
+        {
+          "name": "staleness_metrics",
+          "source_node": "compute_staleness"
+        },
+        {
+          "name": "tailness_metrics",
+          "source_node": "compute_tailness"
+        },
+        {
+          "name": "comparison",
+          "source_node": "compare_metrics"
+        },
+        {
+          "name": "tail_comparison",
+          "source_node": "compare_tail_metrics"
+        },
+        {
+          "name": "intelligence",
+          "source_node": "research_currency"
+        },
+        {
+          "name": "stale_verdict",
+          "source_node": "evaluate_stale_verdict"
+        },
+        {
+          "name": "tail_verdict",
+          "source_node": "evaluate_tail_verdict"
+        },
+        {
+          "name": "llm_commentary",
+          "source_node": "llm_stale_commentary"
+        },
+        {
+          "name": "llm_tail_commentary",
+          "source_node": "llm_tail_commentary"
+        },
+        {
+          "name": "charts",
+          "source_node": "generate_charts"
+        }
+      ],
+      "outputs": {
+        "schema": "orchestration/contracts/report_output.json",
+        "description": "Final report metadata including file path, markdown content, chart paths, and investigation identifiers."
+      },
+      "function": {
+        "module": "main",
+        "callable": "build_markdown"
+      },
+      "error_strategy": "fail",
+      "parallel": false,
+      "condition": null,
+      "dependencies": [
+        "source_coverage",
+        "compute_staleness",
+        "compute_tailness",
+        "generate_charts",
+        "research_currency",
+        "evaluate_stale_verdict",
+        "evaluate_tail_verdict",
+        "llm_stale_commentary",
+        "llm_tail_commentary"
+      ]
+    }
+  ],
+  "parallel_groups": [
+    {
+      "id": "parallel_data_fetch",
+      "description": "Data fetches from both sources can run concurrently.",
+      "nodes": ["fetch_frankfurter", "fetch_yahoo"]
+    },
+    {
+      "id": "parallel_core_analysis",
+      "description": "Core analysis nodes have no dependency on each other and can run concurrently after data is available.",
+      "nodes": [
+        "compute_staleness",
+        "compute_tailness",
+        "generate_charts",
+        "research_currency"
+      ]
+    }
+  ],
+  "conditional_paths": {
+    "stale": {
+      "description": "Active when exception_type = 'stale'. Uses comparison, stale verdict, and stale LLM commentary.",
+      "nodes": ["compare_metrics", "evaluate_stale_verdict", "llm_stale_commentary"]
+    },
+    "tail": {
+      "description": "Active when exception_type = 'tail'. Uses tail comparison, tail verdict, and tail LLM commentary.",
+      "nodes": ["compare_tail_metrics", "evaluate_tail_verdict", "llm_tail_commentary"]
+    }
+  }
+}

@@ -1,0 +1,81 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "CurrencyIntelligence",
+  "type": "object",
+  "description": "Currency intelligence metadata from static knowledge base and optional web search augmentation. Maps to the CurrencyIntelligence dataclass in intelligence/currency_research.py.",
+  "properties": {
+    "currency_pair": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}/[A-Z]{3}$",
+      "description": "ISO currency pair being investigated"
+    },
+    "base": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 3,
+      "description": "Base currency ISO code"
+    },
+    "quote": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 3,
+      "description": "Quote currency ISO code"
+    },
+    "regime": {
+      "type": "string",
+      "description": "Currency regime classification: e.g. Floating, Managed Float, Managed Peg, Pegged, Fixed, Crawling Peg"
+    },
+    "liquidity": {
+      "type": "string",
+      "enum": ["Major", "Minor", "Exotic"],
+      "description": "Market liquidity tier"
+    },
+    "capital_controls": {
+      "type": "string",
+      "description": "Capital control classification: e.g. Fully convertible, Partial controls, High controls, Restricted"
+    },
+    "central_bank_intervention": {
+      "type": "string",
+      "description": "Central bank intervention classification: e.g. Low/Market-driven, Frequent intervention, Strong managed fixing, Regular fixing regime"
+    },
+    "holiday_risk": {
+      "type": "string",
+      "description": "Holiday risk classification: e.g. Low holiday impact, Moderate, High"
+    },
+    "notes": {
+      "type": "string",
+      "description": "Generated narrative notes about structural factors affecting the currency pair"
+    },
+    "web_regime": {
+      "type": ["string", "null"],
+      "description": "Regime information from web search, if augmentation was successful"
+    },
+    "web_capital_controls": {
+      "type": ["string", "null"],
+      "description": "Capital controls information from web search"
+    },
+    "web_cb_intervention": {
+      "type": ["string", "null"],
+      "description": "Central bank intervention information from web search"
+    },
+    "web_holiday_risk": {
+      "type": ["string", "null"],
+      "description": "Holiday risk information from web search"
+    },
+    "web_events": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Recent market events retrieved from web search"
+    },
+    "search_errors": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Errors encountered during web search augmentation (empty if search succeeded or was disabled)"
+    }
+  },
+  "required": [
+    "currency_pair", "base", "quote",
+    "regime", "liquidity", "capital_controls",
+    "central_bank_intervention", "holiday_risk", "notes"
+  ]
+}

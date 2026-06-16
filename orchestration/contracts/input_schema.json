@@ -1,0 +1,104 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "FxSpotInvestigationInput",
+  "type": "object",
+  "description": "User-provided inputs for an FX spot staleness or tail exception investigation.",
+  "required": ["pair", "period_days", "cobdate", "exception_type"],
+  "properties": {
+    "pair": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}/[A-Z]{3}$",
+      "description": "Currency pair in ISO format, e.g. USD/INR"
+    },
+    "period_days": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Analysis window in calendar days extending back from COB date"
+    },
+    "cobdate": {
+      "type": "string",
+      "format": "date",
+      "description": "Close-of-business date in YYYY-MM-DD format"
+    },
+    "exception_type": {
+      "type": "string",
+      "enum": ["stale", "tail"],
+      "description": "Type of exception to investigate. 'stale' investigates rate staleness; 'tail' investigates whether the COB day shock is a statistical outlier."
+    },
+
+    "reported_staleness_days": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "description": "User-reported total number of stale days in the analysis window. Required when exception_type is 'stale'."
+    },
+    "reported_longest_days": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "description": "User-reported longest consecutive stale streak in days. Required when exception_type is 'stale'."
+    },
+    "reported_current_days": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "description": "User-reported current trailing stale streak in days. Required when exception_type is 'stale'."
+    },
+
+    "reported_daily_move": {
+      "type": ["number", "null"],
+      "minimum": 0,
+      "description": "User-reported COB day shock magnitude (absolute rate change). Required when exception_type is 'tail'."
+    },
+    "reported_upper_tail": {
+      "type": ["number", "null"],
+      "minimum": 0,
+      "description": "User-reported P99 threshold for the shock distribution. Required when exception_type is 'tail'."
+    },
+    "reported_lower_tail": {
+      "type": ["number", "null"],
+      "minimum": 0,
+      "description": "User-reported P1 threshold for the shock distribution. Required when exception_type is 'tail'."
+    },
+
+    "enable_web_search": {
+      "type": "boolean",
+      "default": true,
+      "description": "Enable internet search augmentation for currency intelligence"
+    },
+    "enable_llm": {
+      "type": "boolean",
+      "default": true,
+      "description": "Enable optional LLM commentary generation"
+    },
+    "llm_provider": {
+      "type": "string",
+      "enum": ["claude", "deepseek"],
+      "default": "claude",
+      "description": "LLM provider for commentary generation"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "exception_type": { "const": "stale" } }
+      },
+      "then": {
+        "required": [
+          "reported_staleness_days",
+          "reported_longest_days",
+          "reported_current_days"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": { "exception_type": { "const": "tail" } }
+      },
+      "then": {
+        "required": [
+          "reported_daily_move",
+          "reported_upper_tail",
+          "reported_lower_tail"
+        ]
+      }
+    }
+  ]
+}

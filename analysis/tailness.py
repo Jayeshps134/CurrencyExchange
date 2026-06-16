@@ -162,6 +162,215 @@ def calculate_tailness(df: pd.DataFrame, cobdate: str) -> dict:
     }
 
 
+# ---------------------------------------------------------------------------
+# Tail Comparison — reported vs source metrics
+# ---------------------------------------------------------------------------
+
+
+def compare_tail_metrics(
+    reported_daily_move: float,
+    reported_upper_tail: float,
+    reported_lower_tail: float,
+    frankfurter_tail: dict,
+    yahoo_tail: dict,
+) -> dict:
+    """Compare user-reported tail parameters against source-computed metrics.
+
+    Parameters
+    ----------
+    reported_daily_move : float
+        User-reported COB day shock magnitude.
+    reported_upper_tail : float
+        User-reported upper tail threshold (99th percentile).
+    reported_lower_tail : float
+        User-reported lower tail threshold (1st percentile).
+    frankfurter_tail : dict
+        Frankfurter tail metrics from ``calculate_tailness()``.
+    yahoo_tail : dict
+        Yahoo tail metrics from ``calculate_tailness()``.
+
+    Returns
+    -------
+    dict
+        Comparison dict with keys:
+
+        - ``reported`` — reported metrics verbatim
+        - ``frankfurter`` — source-computed metrics from Frankfurter
+        - ``yahoo`` — source-computed metrics from Yahoo
+        - ``deviations`` — absolute differences for each metric vs each source
+    """
+    return {
+        "reported": {
+            "daily_move": reported_daily_move,
+            "upper_tail": reported_upper_tail,
+            "lower_tail": reported_lower_tail,
+        },
+        "frankfurter": {
+            "cob_shock": frankfurter_tail["cob_shock"],
+            "p99_threshold": frankfurter_tail["p99_threshold"],
+            "p1_threshold": frankfurter_tail["p1_threshold"],
+        },
+        "yahoo": {
+            "cob_shock": yahoo_tail["cob_shock"],
+            "p99_threshold": yahoo_tail["p99_threshold"],
+            "p1_threshold": yahoo_tail["p1_threshold"],
+        },
+        "deviations": {
+            "daily_move_diff_frankfurter": abs(
+                reported_daily_move - frankfurter_tail["cob_shock"]
+            ),
+            "daily_move_diff_yahoo": abs(
+                reported_daily_move - yahoo_tail["cob_shock"]
+            ),
+            "upper_tail_diff_frankfurter": abs(
+                reported_upper_tail - frankfurter_tail["p99_threshold"]
+            ),
+            "upper_tail_diff_yahoo": abs(
+                reported_upper_tail - yahoo_tail["p99_threshold"]
+            ),
+            "lower_tail_diff_frankfurter": abs(
+                reported_lower_tail - frankfurter_tail["p1_threshold"]
+            ),
+            "lower_tail_diff_yahoo": abs(
+                reported_lower_tail - yahoo_tail["p1_threshold"]
+            ),
+        },
+    }
+
+
+# ---------------------------------------------------------------------------
+# Tail Verdict Engine
+# ---------------------------------------------------------------------------
+
+# Relative deviation thresholds (percentage)
+TAIL_CLOSE_PCT = 15     # ≤ 15% relative diff → strong confirm
+TAIL_MODERATE_PCT = 30   # ≤ 30% relative diff → partial confirm
+TAIL_OVERRIDE_PCT = 50   # > 50% on BOTH sources → strong disagreement
+
+
+def _compute_tail_support_score(
+    comparison: dict,
+) -> int:
+    """Deterministic score for tail exception — higher is more supportive.
+
+    Scoring breakdown (max 8):
+    - daily_move matches Frankfurter cob_shock  (+2 close, +1 moderate)
+    - daily_move matches Yahoo cob_shock        (+2 close, +1 moderate)
+    - upper_tail matches Frankfurter P99        (+1)
+    - upper_tail matches Yahoo P99              (+1)
+    - lower_tail matches Frankfurter P1         (+1)
+    - lower_tail matches Yahoo P1               (+1)
+    """
+    score = 0
+    dev = comparison["deviations"]
+    rep = comparison["reported"]
+    frk = comparison["frankfurter"]
+    yho = comparison["yahoo"]
+
+    def _pct_off(reported: float, source: float) -> float:
+        """Return the relative deviation as a percentage of max(|source|, 1e-12)."""
+        denom = max(abs(source), 1e-12)
+        return abs(reported - source) / denom * 100
+
+    # Daily move vs Frankfurter
+    pct = _pct_off(rep["daily_move"], frk["cob_shock"])
+    if pct <= TAIL_CLOSE_PCT:
+        score += 2
+    elif pct <= TAIL_MODERATE_PCT:
+        score += 1
+
+    # Daily move vs Yahoo
+    pct = _pct_off(rep["daily_move"], yho["cob_shock"])
+    if pct <= TAIL_CLOSE_PCT:
+        score += 2
+    elif pct <= TAIL_MODERATE_PCT:
+        score += 1
+
+    # Upper tail (P99) vs Frankfurter
+    if _pct_off(rep["upper_tail"], frk["p99_threshold"]) <= TAIL_MODERATE_PCT:
+        score += 1
+
+    # Upper tail (P99) vs Yahoo
+    if _pct_off(rep["upper_tail"], yho["p99_threshold"]) <= TAIL_MODERATE_PCT:
+        score += 1
+
+    # Lower tail (P1) vs Frankfurter
+    if _pct_off(rep["lower_tail"], frk["p1_threshold"]) <= TAIL_MODERATE_PCT:
+        score += 1
+
+    # Lower tail (P1) vs Yahoo
+    if _pct_off(rep["lower_tail"], yho["p1_threshold"]) <= TAIL_MODERATE_PCT:
+        score += 1
+
+    return score
+
+
+def evaluate_tail_verdict(
+    comparison: dict,
+) -> dict:
+    """Determine a deterministic tail exception verdict.
+
+    Parameters
+    ----------
+    comparison : dict
+        Full comparison output from ``compare_tail_metrics()``.
+
+    Returns
+    -------
+    dict with keys:
+        - ``verdict`` — GENUINE / LIKELY GENUINE / INCONCLUSIVE /
+                        LIKELY NON-GENUINE / NON-GENUINE
+        - ``confidence`` — HIGH / MEDIUM / LOW
+        - ``score`` — raw support score (int)
+        - ``reason`` — human-readable explanation
+    """
+    score = _compute_tail_support_score(comparison)
+
+    if score >= 6:
+        verdict_str = "GENUINE"
+        confidence = "HIGH"
+        reason = (
+            "Strong agreement between reported tail parameters and both "
+            "data sources. The reported daily move, upper tail, and lower "
+            "tail thresholds are closely matched by independently computed values."
+        )
+    elif score >= 4:
+        verdict_str = "LIKELY GENUINE"
+        confidence = "MEDIUM"
+        reason = (
+            "Most reported tail parameters align with source-computed values, "
+            "with minor discrepancies in one or more metrics."
+        )
+    elif score == 3:
+        verdict_str = "INCONCLUSIVE"
+        confidence = "LOW"
+        reason = (
+            "Mixed evidence — some tail parameters match source data while "
+            "others show significant deviations."
+        )
+    elif score >= 1:
+        verdict_str = "LIKELY NON-GENUINE"
+        confidence = "MEDIUM"
+        reason = (
+            "Reported tail parameters materially exceed or differ from "
+            "observed source data for multiple metrics."
+        )
+    else:
+        verdict_str = "NON-GENUINE"
+        confidence = "HIGH"
+        reason = (
+            "No evidence supports the reported tail parameters — both sources "
+            "disagree across all metrics (daily move, upper tail, lower tail)."
+        )
+
+    return {
+        "verdict": verdict_str,
+        "confidence": confidence,
+        "score": score,
+        "reason": reason,
+    }
+
+
 if __name__ == "__main__":
     # Quick self-test
     dates = pd.date_range("2026-01-01", periods=10, freq="D")
@@ -170,3 +379,19 @@ if __name__ == "__main__":
     result = calculate_tailness(test_df, "2026-01-10")
     for k, v in result.items():
         print(f"{k}: {v}")
+    print("---")
+    # Quick comparison test
+    from copy import deepcopy
+    comp = compare_tail_metrics(
+        daily_move=0.005,
+        upper_tail=0.03,
+        lower_tail=0.001,
+        frankfurter_tail=result,
+        yahoo_tail=result,
+    )
+    print("Comparison:")
+    for k, v in comp.items():
+        print(f"  {k}: {v}")
+    print("---")
+    verdict = evaluate_tail_verdict(comp, result, result)
+    print("Verdict:", verdict)

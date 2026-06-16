@@ -1,0 +1,267 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "FxSpotConfig",
+  "type": "object",
+  "description": "Full system configuration schema for the FX Spot Staleness Investigation AI. Bridges the empty config.py to a structured configuration consumed by any framework.",
+  "properties": {
+    "data_sources": {
+      "type": "object",
+      "description": "Data source provider configurations for fetching FX history.",
+      "properties": {
+        "frankfurter": {
+          "type": "object",
+          "description": "Frankfurter API configuration (primary source of record).",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": true,
+              "description": "Enable Frankfurter data fetching"
+            },
+            "base_url": {
+              "type": "string",
+              "default": "https://api.frankfurter.app",
+              "description": "Frankfurter API base URL"
+            },
+            "timeout_seconds": {
+              "type": "integer",
+              "default": 30,
+              "minimum": 1,
+              "description": "HTTP request timeout in seconds"
+            }
+          },
+          "required": ["enabled"]
+        },
+        "yahoo": {
+          "type": "object",
+          "description": "Yahoo Finance configuration (secondary validation source).",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": true,
+              "description": "Enable Yahoo data fetching"
+            },
+            "timeout_seconds": {
+              "type": "integer",
+              "default": 30,
+              "minimum": 1,
+              "description": "HTTP request timeout in seconds (passed to yfinance)"
+            }
+          },
+          "required": ["enabled"]
+        }
+      },
+      "required": ["frankfurter", "yahoo"]
+    },
+    "llm_providers": {
+      "type": "object",
+      "description": "LLM provider configurations for optional commentary generation.",
+      "properties": {
+        "claude": {
+          "type": "object",
+          "description": "Anthropic Claude configuration. Uses the anthropic Python SDK.",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": true,
+              "description": "Enable Claude as an LLM provider"
+            },
+            "env_key": {
+              "type": "string",
+              "default": "ANTHROPIC_API_KEY",
+              "description": "Environment variable name holding the API key"
+            },
+            "default_model": {
+              "type": "string",
+              "default": "claude-sonnet-4-20250514",
+              "description": "Default Claude model ID"
+            },
+            "max_tokens": {
+              "type": "integer",
+              "default": 4096,
+              "minimum": 1,
+              "description": "Maximum tokens per response"
+            },
+            "supports_vision": {
+              "type": "boolean",
+              "default": true,
+              "description": "Whether this provider accepts image/chart inputs"
+            }
+          }
+        },
+        "deepseek": {
+          "type": "object",
+          "description": "DeepSeek configuration. Uses the OpenAI-compatible API interface.",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": true,
+              "description": "Enable DeepSeek as an LLM provider"
+            },
+            "env_key": {
+              "type": "string",
+              "default": "DEEPSEEK_API_KEY",
+              "description": "Environment variable name holding the API key"
+            },
+            "default_model": {
+              "type": "string",
+              "default": "deepseek-chat",
+              "description": "Default DeepSeek model ID"
+            },
+            "base_url": {
+              "type": "string",
+              "default": "https://api.deepseek.com",
+              "description": "API base URL for OpenAI-compatible endpoint"
+            },
+            "max_tokens": {
+              "type": "integer",
+              "default": 4096,
+              "minimum": 1,
+              "description": "Maximum tokens per response"
+            },
+            "supports_vision": {
+              "type": "boolean",
+              "default": false,
+              "description": "Whether this provider accepts image/chart inputs"
+            }
+          }
+        },
+        "default_provider": {
+          "type": "string",
+          "enum": ["claude", "deepseek"],
+          "default": "claude",
+          "description": "Default LLM provider when none is specified in the investigation input"
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Master switch for LLM commentary generation"
+        }
+      }
+    },
+    "web_search": {
+      "type": "object",
+      "description": "Web search provider configuration for currency intelligence augmentation.",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable web search augmentation"
+        },
+        "provider": {
+          "type": "string",
+          "enum": ["duckduckgo", "requests_fallback"],
+          "default": "duckduckgo",
+          "description": "Web search backend provider"
+        },
+        "max_results_per_query": {
+          "type": "integer",
+          "default": 5,
+          "minimum": 1,
+          "maximum": 20,
+          "description": "Maximum search results to process per query"
+        },
+        "cache_enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable in-memory search result caching"
+        }
+      }
+    },
+    "file_paths": {
+      "type": "object",
+      "description": "Output file path configurations.",
+      "properties": {
+        "report_dir": {
+          "type": "string",
+          "default": "reports",
+          "description": "Directory for markdown report output (relative to project root or absolute)"
+        },
+        "image_dir": {
+          "type": "string",
+          "default": "images",
+          "description": "Directory for chart PNG output"
+        },
+        "report_suffix_stale": {
+          "type": "string",
+          "default": "",
+          "description": "Optional filename suffix for staleness reports"
+        },
+        "report_suffix_tail": {
+          "type": "string",
+          "default": "_tail",
+          "description": "Optional filename suffix for tail exception reports"
+        }
+      }
+    },
+    "plotting": {
+      "type": "object",
+      "description": "Chart generation options.",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Master switch for chart generation"
+        },
+        "dpi": {
+          "type": "integer",
+          "default": 150,
+          "minimum": 72,
+          "maximum": 600,
+          "description": "Chart resolution in dots per inch"
+        },
+        "figsize_width": {
+          "type": "integer",
+          "default": 14,
+          "minimum": 4,
+          "description": "Chart figure width in inches"
+        },
+        "figsize_height": {
+          "type": "integer",
+          "default": 6,
+          "minimum": 3,
+          "description": "Chart figure height in inches"
+        },
+        "time_series_chart": {
+          "type": "boolean",
+          "default": true,
+          "description": "Generate the overlay time series chart"
+        },
+        "tail_distribution_chart": {
+          "type": "boolean",
+          "default": true,
+          "description": "Generate the shock distribution histogram chart"
+        }
+      }
+    },
+    "logging": {
+      "type": "object",
+      "description": "Logging configuration for the investigation pipeline.",
+      "properties": {
+        "level": {
+          "type": "string",
+          "enum": ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"],
+          "default": "INFO",
+          "description": "Minimum log level"
+        },
+        "format": {
+          "type": "string",
+          "default": "%(levelname)s %(message)s",
+          "description": "Python-style log format string"
+        },
+        "file": {
+          "type": ["string", "null"],
+          "default": null,
+          "description": "Path to log file (null = stdout/stderr only)"
+        }
+      }
+    }
+  },
+  "required": [
+    "data_sources",
+    "llm_providers",
+    "web_search",
+    "file_paths",
+    "plotting",
+    "logging"
+  ]
+}

@@ -1,0 +1,82 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "YahooDataAndCoverage",
+  "type": "object",
+  "description": "Raw Yahoo Finance FX data plus coverage metadata. Identical shape to Frankfurter contract with updated label.",
+  "properties": {
+    "label": {
+      "type": "string",
+      "const": "Yahoo",
+      "description": "Fixed source identifier"
+    },
+    "data": {
+      "type": "object",
+      "description": "DataFrame-compatible representation: column names and row-oriented data.",
+      "properties": {
+        "columns": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["date", "rate"] },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "date": {
+                "type": "string",
+                "format": "date",
+                "description": "Trading date in YYYY-MM-DD"
+              },
+              "rate": {
+                "type": "number",
+                "description": "FX spot rate"
+              }
+            },
+            "required": ["date", "rate"]
+          }
+        }
+      },
+      "required": ["columns", "rows"]
+    },
+    "coverage": {
+      "type": "object",
+      "description": "Data coverage report comparing expected vs actual data points.",
+      "properties": {
+        "label": {
+          "type": "string",
+          "const": "Yahoo",
+          "description": "Source identifier forwarded from top-level label"
+        },
+        "expected_days": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Number of calendar days in the requested analysis window"
+        },
+        "actual_days": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Number of data points actually returned"
+        },
+        "missing_days": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Difference between expected and actual (expected - actual, floored at 0)"
+        },
+        "data_start": {
+          "type": ["string", "null"],
+          "format": "date",
+          "description": "Earliest date in returned data, or null if empty"
+        },
+        "data_end": {
+          "type": ["string", "null"],
+          "format": "date",
+          "description": "Latest date in returned data, or null if empty"
+        }
+      },
+      "required": ["label", "expected_days", "actual_days", "missing_days", "data_start", "data_end"]
+    }
+  },
+  "required": ["label", "data", "coverage"]
+}

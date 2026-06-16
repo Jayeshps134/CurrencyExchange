@@ -1,0 +1,67 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "StalenessMetrics",
+  "type": "object",
+  "description": "Staleness metrics per data source, computed by analysis/staleness.calculate_staleness(). A data point is stale when rate[t] == rate[t-1].",
+  "properties": {
+    "frankfurter": {
+      "$ref": "#/definitions/single_source_staleness",
+      "description": "Staleness metrics computed from Frankfurter data"
+    },
+    "yahoo": {
+      "$ref": "#/definitions/single_source_staleness",
+      "description": "Staleness metrics computed from Yahoo data"
+    }
+  },
+  "required": ["frankfurter", "yahoo"],
+  "definitions": {
+    "single_source_staleness": {
+      "type": "object",
+      "properties": {
+        "total_days": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Total number of days in the data series"
+        },
+        "stale_days": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Number of days where rate[t] == rate[t-1]"
+        },
+        "staleness_pct": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Percentage of total days that are stale"
+        },
+        "longest_streak_days": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Longest consecutive stale streak in days"
+        },
+        "current_streak_days": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Current trailing stale streak in days (from end of series)"
+        },
+        "longest_streak_pct": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Longest streak as a percentage of total days"
+        },
+        "current_streak_pct": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Current streak as a percentage of total days"
+        }
+      },
+      "required": [
+        "total_days", "stale_days", "staleness_pct",
+        "longest_streak_days", "current_streak_days",
+        "longest_streak_pct", "current_streak_pct"
+      ]
+    }
+  }
+}
